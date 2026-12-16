@@ -1,0 +1,1358 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MyTube — Paste, Save &amp; Play YouTube Videos</title>
+<meta name="description" content="A single-file YouTube-style app: paste a YouTube link to save and play it, subscribe to channels to auto-grab their latest videos, auto-grab trending videos on open, and get recommendations related to what you watch." />
+<style>
+  :root{
+    --bg:#0f0f0f; --bg-2:#181818; --panel:#212121; --panel-2:#272727;
+    --text:#f1f1f1; --muted:#aaa; --muted-2:#717171;
+    --red:#ff0033; --red-2:#cc0000; --blue:#3ea6ff; --green:#2ba640;
+    --radius:14px; --radius-sm:10px;
+    --shadow:0 10px 30px rgba(0,0,0,.45);
+    --header-h:60px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;line-height:1.45}
+  button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+  input,select{font:inherit}
+  a{color:var(--blue)}
+  :focus-visible{outline:2px solid var(--blue);outline-offset:2px;border-radius:6px}
+
+  /* ---------- Header ---------- */
+  .topbar{position:sticky;top:0;z-index:50;height:var(--header-h);display:flex;align-items:center;gap:16px;padding:0 16px;background:rgba(15,15,15,.92);backdrop-filter:blur(10px);border-bottom:1px solid #272727}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:800;font-size:20px;letter-spacing:-.02em;white-space:nowrap}
+  .brand .mark{width:32px;height:23px;border-radius:6px;background:var(--red);display:grid;place-items:center;flex:none}
+  .brand .mark svg{width:14px;height:14px;fill:#fff}
+  .brand .beta{font-size:10px;font-weight:700;color:var(--muted);border:1px solid #3d3d3d;border-radius:20px;padding:2px 7px;letter-spacing:.06em}
+  .search{flex:1;display:flex;max-width:640px;margin:0 auto}
+  .search input{flex:1;min-width:0;background:#121212;border:1px solid #303030;border-right:0;border-radius:20px 0 0 20px;padding:10px 16px;color:var(--text)}
+  .search input::placeholder{color:var(--muted-2)}
+  .search button{background:var(--panel-2);border:1px solid #303030;border-radius:0 20px 20px 0;padding:0 20px;display:flex;align-items:center;gap:7px}
+  .search button:hover{background:#3d3d3d}
+  .search button svg{width:17px;height:17px;fill:var(--text)}
+  .top-actions{display:flex;gap:8px;align-items:center}
+  .icon-btn{display:flex;align-items:center;gap:7px;background:var(--panel-2);border-radius:20px;padding:9px 14px;font-size:14px}
+  .icon-btn:hover{background:#3d3d3d}
+  .icon-btn svg{width:16px;height:16px;fill:var(--text)}
+  .icon-btn .lbl{display:inline}
+  @media (max-width:760px){ .icon-btn .lbl{display:none} .brand .beta{display:none} }
+
+  /* ---------- Layout ---------- */
+  .layout{display:flex;align-items:flex-start}
+  .sidebar{position:sticky;top:var(--header-h);width:216px;flex:none;height:calc(100vh - var(--header-h));overflow:auto;padding:12px 10px}
+  .nav-btn{display:flex;align-items:center;gap:14px;width:100%;padding:10px 12px;border-radius:10px;font-size:14px;text-align:left}
+  .nav-btn svg{width:19px;height:19px;fill:var(--muted);flex:none}
+  .nav-btn:hover{background:var(--panel-2)}
+  .nav-btn.active{background:var(--panel-2);font-weight:600}
+  .nav-btn.active svg{fill:var(--text)}
+  .nav-btn .count{margin-left:auto;font-size:12px;color:var(--muted);background:#3d3d3d;border-radius:12px;padding:1px 8px}
+  .side-note{margin:16px 6px 0;padding:12px;background:var(--panel);border-radius:var(--radius-sm);font-size:12.5px;color:var(--muted)}
+  .side-note strong{color:var(--text)}
+  .main{flex:1;min-width:0;padding:18px 22px 60px;max-width:1500px;margin:0 auto}
+  @media (max-width:900px){
+    .layout{flex-direction:column}
+    .sidebar{position:static;width:100%;height:auto;display:flex;gap:6px;overflow-x:auto;padding:10px 12px}
+    .nav-btn{width:auto;white-space:nowrap}
+    .nav-btn .count{display:none}
+    .side-note{display:none}
+    .main{padding:14px 14px 50px}
+  }
+
+  /* ---------- Hero / paste ---------- */
+  .hero{background:linear-gradient(135deg,#1c1c1c,#141414);border:1px solid #2b2b2b;border-radius:var(--radius);padding:26px 24px;margin-bottom:26px}
+  .hero h1{margin:0 0 8px;font-size:clamp(22px,3.4vw,32px);letter-spacing:-.02em}
+  .hero p{margin:0 0 16px;color:var(--muted);max-width:70ch}
+  .paste{display:flex;gap:10px;flex-wrap:wrap}
+  .paste input{flex:1;min-width:240px;background:#0d0d0d;border:1px solid #303030;border-radius:12px;padding:13px 15px;color:var(--text)}
+  .paste input::placeholder{color:var(--muted-2)}
+  .btn{display:inline-flex;align-items:center;gap:8px;border-radius:12px;padding:12px 18px;font-weight:600;font-size:14px}
+  .btn.primary{background:var(--red);color:#fff}
+  .btn.primary:hover{background:var(--red-2)}
+  .btn.ghost{background:var(--panel-2)}
+  .btn.ghost:hover{background:#3d3d3d}
+  .btn.small{padding:8px 13px;font-size:13px;border-radius:10px}
+  .hero-meta{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+  .status{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:8px}
+  .status .dot{width:8px;height:8px;border-radius:50%;background:var(--green);flex:none}
+  body.loading .status .dot{background:#f5a623;animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.35}}
+  .hero .fine{font-size:12px;color:var(--muted-2);margin-top:10px}
+
+  /* ---------- Player ---------- */
+  .player-section{margin-bottom:30px}
+  .player-grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+  @media (max-width:1000px){.player-grid{grid-template-columns:1fr}}
+  .player-frame{position:relative;aspect-ratio:16/9;background:#000;border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
+  .player-frame iframe,.player-frame #ytMount{width:100%;height:100%;border:0;display:block}
+  .player-info{padding:16px 2px 0}
+  .player-info h2{margin:0 0 8px;font-size:20px;letter-spacing:-.01em}
+  .player-meta{color:var(--muted);font-size:14px}
+  .player-actions{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+  .chip{background:var(--panel-2);border-radius:20px;padding:8px 14px;font-size:13.5px;display:inline-flex;align-items:center;gap:7px}
+  .chip:hover{background:#3d3d3d}
+  .chip.on{background:#fff;color:#000}
+  .chip.danger:hover{background:#5c1a1a}
+  .desc{color:var(--muted);font-size:14px;white-space:pre-wrap;max-height:120px;overflow:auto;background:var(--panel);border-radius:var(--radius-sm);padding:12px 14px}
+  .upnext h3{margin:0 0 12px;font-size:15px}
+  .upnext-list{display:flex;flex-direction:column;gap:10px}
+  .upnext-item{display:flex;gap:10px;text-align:left;border-radius:var(--radius-sm);padding:6px;width:100%}
+  .upnext-item:hover{background:var(--panel)}
+  .upnext-item img{width:150px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;flex:none;background:#222}
+  .upnext-item .t{font-size:13.5px;font-weight:600;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .upnext-item .c{font-size:12px;color:var(--muted);margin-top:3px}
+  @media (max-width:520px){.upnext-item img{width:110px}}
+
+  /* ---------- Feed sections & cards ---------- */
+  .feed-section{margin-bottom:34px}
+  .section-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  .section-head h2{margin:0;font-size:19px;letter-spacing:-.01em}
+  .section-head .hint{font-size:12.5px;color:var(--muted-2)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:18px 14px}
+  @media (max-width:520px){.grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}}
+  .card{display:flex;flex-direction:column;min-width:0}
+  .thumb{position:relative;display:block;width:100%;padding:0;border-radius:var(--radius-sm);overflow:hidden;background:#1a1a1a;aspect-ratio:16/9}
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .25s ease}
+  .thumb:hover img{transform:scale(1.04)}
+  .dur{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.82);color:#fff;font-size:12px;font-weight:600;padding:2px 6px;border-radius:5px}
+  .watched{position:absolute;left:6px;top:6px;background:rgba(0,0,0,.82);color:#fff;font-size:11px;font-weight:700;padding:2px 7px;border-radius:5px;letter-spacing:.03em}
+  .prog{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(255,255,255,.25)}
+  .prog i{display:block;height:100%;background:var(--red)}
+  .card-body{padding:10px 2px 0}
+  .card-body h3{margin:0;font-size:14.5px;line-height:1.35}
+  .title-btn{text-align:left;font-weight:600;padding:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .title-btn:hover{color:var(--blue)}
+  .channel{margin:5px 0 0;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .meta{margin:2px 0 0;font-size:12.5px;color:var(--muted-2)}
+  .card-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}
+  .card-actions button{background:var(--panel-2);border-radius:16px;padding:5px 11px;font-size:12px}
+  .card-actions button:hover{background:#3d3d3d}
+  .card-actions button.on{background:#fff;color:#000;font-weight:700}
+  .empty{background:var(--panel);border:1px dashed #3a3a3a;border-radius:var(--radius);padding:26px 20px;color:var(--muted);font-size:14px}
+  .empty strong{color:var(--text)}
+  .new-badge{position:absolute;left:6px;top:6px;background:var(--red);color:#fff;font-size:11px;font-weight:800;padding:2px 7px;border-radius:5px;letter-spacing:.05em}
+  .new-badge + .watched{top:30px}
+
+  /* ---------- Subscriptions ---------- */
+  .sub-form{margin-bottom:18px}
+  .subs-list{display:flex;flex-direction:column;gap:10px;margin-bottom:20px}
+  .sub-card{display:flex;align-items:center;gap:14px;background:var(--panel);border:1px solid #2b2b2b;border-radius:var(--radius);padding:12px 16px;flex-wrap:wrap}
+  .sub-avatar{width:48px;height:48px;border-radius:50%;object-fit:cover;flex:none;background:#333}
+  .sub-avatar-fallback{display:grid;place-items:center;font-size:20px;font-weight:800;color:#fff}
+  .sub-info{flex:1;min-width:200px}
+  .sub-name{font-weight:700;font-size:15px}
+  .sub-name .verified{color:var(--muted);font-size:13px}
+  .sub-meta{font-size:12.5px;color:var(--muted-2);margin-top:2px}
+  .sub-meta .new-txt{color:#ff5c7a}
+  .sub-latest{font-size:12.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:520px}
+  .sub-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .btn.danger{background:#3d1a1a}
+  .btn.danger:hover{background:#5c1a1a}
+  .btn:disabled{opacity:.55;cursor:wait}
+  .skeleton{aspect-ratio:16/9;border-radius:var(--radius-sm);background:linear-gradient(100deg,#1d1d1d 40%,#2a2a2a 50%,#1d1d1d 60%);background-size:200% 100%;animation:shimmer 1.2s infinite}
+  @keyframes shimmer{to{background-position:-200% 0}}
+
+  /* ---------- Toast / dialog / footer ---------- */
+  .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,80px);background:#f1f1f1;color:#0f0f0f;font-weight:600;font-size:14px;padding:12px 20px;border-radius:10px;box-shadow:var(--shadow);opacity:0;transition:.3s ease;z-index:100;max-width:min(92vw,520px);text-align:center}
+  .toast.show{transform:translate(-50%,0);opacity:1}
+  dialog{background:var(--panel);color:var(--text);border:1px solid #3a3a3a;border-radius:var(--radius);padding:24px;max-width:min(92vw,480px);width:100%}
+  dialog::backdrop{background:rgba(0,0,0,.65)}
+  dialog h2{margin:0 0 14px;font-size:18px}
+  dialog label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
+  dialog input,dialog select{width:100%;background:#0d0d0d;border:1px solid #303030;border-radius:10px;padding:10px 12px;color:var(--text)}
+  .dlg-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:20px}
+  .dlg-actions .spacer{flex:1}
+  footer{border-top:1px solid #272727;padding:18px 22px;color:var(--muted-2);font-size:12.5px;text-align:center}
+  .kbd{background:#2a2a2a;border:1px solid #3d3d3d;border-bottom-width:2px;border-radius:5px;padding:0 6px;font-size:12px}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand" aria-label="MyTube home">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span>
+    MyTube <span class="beta">SINGLE FILE</span>
+  </div>
+  <form class="search" id="searchForm" role="search">
+    <input id="searchInput" type="search" placeholder="Search videos — or paste a YouTube link…" aria-label="Search videos or paste a YouTube link" autocomplete="off" />
+    <button type="submit" aria-label="Search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 14h-.79l-.28-.27a6.5 6.5 0 1 0-.7.7l.27.28v.79l5 4.99L20.49 19zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z"/></svg>
+      <span>Search</span>
+    </button>
+  </form>
+  <div class="top-actions">
+    <button class="icon-btn" id="refreshBtn" type="button" title="Re-fetch trending and related videos">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A8 8 0 1 0 19.73 14h-2.08a6 6 0 1 1-1.41-6.24L13 11h7V4z"/></svg>
+      <span class="lbl">Refresh</span>
+    </button>
+    <button class="icon-btn" id="settingsBtn" type="button" title="Settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94a7.4 7.4 0 0 0 0-1.88l2.03-1.58-2-3.46-2.4 1a7.3 7.3 0 0 0-1.62-.94L14.77 2.5h-4l-.38 2.58a7.3 7.3 0 0 0-1.62.94l-2.4-1-2 3.46 2.03 1.58a7.4 7.4 0 0 0 0 1.88l-2.03 1.58 2 3.46 2.4-1a7.3 7.3 0 0 0 1.62.94l.38 2.58h4l.38-2.58a7.3 7.3 0 0 0 1.62-.94l2.4 1 2-3.46zM12 15.6A3.6 3.6 0 1 1 15.6 12 3.6 3.6 0 0 1 12 15.6z"/></svg>
+      <span class="lbl">Settings</span>
+    </button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar" aria-label="Library navigation">
+    <button class="nav-btn active" data-view="home" type="button">
+      <svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg> Home
+    </button>
+    <button class="nav-btn" data-view="trending" type="button">
+      <svg viewBox="0 0 24 24"><path d="M13.5 1.5s.75 2.62-1.5 5.25c-1.87 2.2-2.25 3.75-2.25 5.25a5.25 5.25 0 0 0 10.5 0c0-1.5-.75-3-1.5-4.5 2.25 1.5 3.75 3.75 3.75 6.75a8.25 8.25 0 0 1-16.5 0c0-6 6-8.25 7.5-12.75z"/></svg> Trending <span class="count" id="countTrending">0</span>
+    </button>
+    <button class="nav-btn" data-view="subscriptions" type="button">
+      <svg viewBox="0 0 24 24"><path d="M20 8H4V6h16v2zm-2-6H6v2h12V2zM4 12v8h16v-8H4zm2 2h12v4H6v-4z"/></svg> Subscriptions <span class="count" id="countSubs">0</span>
+    </button>
+    <button class="nav-btn" data-view="library" type="button">
+      <svg viewBox="0 0 24 24"><path d="M4 6H2v14a2 2 0 0 0 2 2h14v-2H4zm16-4H8a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2zm0 14H8V4h12z"/></svg> Library <span class="count" id="countLibrary">0</span>
+    </button>
+    <button class="nav-btn" data-view="history" type="button">
+      <svg viewBox="0 0 24 24"><path d="M13 3a9 9 0 0 0-9 9H1l4 4 4-4H6a7 7 0 1 1 7 7 7 7 0 0 1-7-7H4a9 9 0 1 0 9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8z"/></svg> History <span class="count" id="countHistory">0</span>
+    </button>
+    <button class="nav-btn" data-view="related" type="button">
+      <svg viewBox="0 0 24 24"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"/></svg> Related to you <span class="count" id="countRelated">0</span>
+    </button>
+    <button class="nav-btn" data-view="liked" type="button">
+      <svg viewBox="0 0 24 24"><path d="M1 21h4V9H1zm22-11a2 2 0 0 0-2-2h-6.31l.95-4.57.03-.32a1.5 1.5 0 0 0-.44-1.06L14.17 1 7.59 7.59A2 2 0 0 0 7 9v10a2 2 0 0 0 2 2h9a2 2 0 0 0 2-1.84l1.14-5.64a2 2 0 0 0 .36-.98z"/></svg> Liked <span class="count" id="countLiked">0</span>
+    </button>
+    <div class="side-note">
+      <strong>How auto-grab works</strong><br />
+      Every time you open this page it fetches <strong>trending</strong> videos, finds videos <strong>related to what you've watched</strong>, and <strong>rechecks your subscribed channels</strong> for new uploads. Everything is stored in this browser only — no account, no API key.
+    </div>
+  </aside>
+
+  <main class="main">
+    <section class="hero" aria-label="Add a video">
+      <h1>Paste a YouTube link. We save it and play it.</h1>
+      <p>Drop in any YouTube URL — watch, Shorts, Live, Music, or a bare video ID. It gets added to your library with its thumbnail and title, and starts playing right here, just like YouTube.</p>
+      <form class="paste" id="pasteForm">
+        <input id="pasteInput" type="url" inputmode="url" placeholder="https://www.youtube.com/watch?v=…" aria-label="YouTube URL" autocomplete="off" />
+        <button class="btn primary" type="submit">Save &amp; Play</button>
+      </form>
+      <div class="hero-meta">
+        <span class="status"><span class="dot" aria-hidden="true"></span><span id="statusLine">Starting…</span></span>
+        <button class="btn ghost small" id="grabBtn" type="button">Auto-grab now</button>
+        <span style="font-size:12.5px;color:var(--muted-2)">Tip: press <span class="kbd">/</span> to jump to search</span>
+      </div>
+      <p class="fine">Discovery uses public Piped / Invidious feeds (no API key). Playback uses YouTube's official embed. If a feed is down, starter picks are shown instead.</p>
+    </section>
+
+    <section class="player-section" id="playerSection" hidden aria-label="Now playing">
+      <div class="player-grid">
+        <div class="player-main">
+          <div class="player-frame" id="playerHost"></div>
+          <div class="player-info">
+            <h2 id="playerTitle"></h2>
+            <div class="player-meta" id="playerMeta"></div>
+            <div class="player-actions" id="playerActions"></div>
+            <p class="desc" id="playerDesc" hidden></p>
+          </div>
+        </div>
+        <aside class="upnext" aria-label="Up next">
+          <h3>Up next</h3>
+          <div class="upnext-list" id="upNextList"></div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="feed-section" data-section="trending">
+      <div class="section-head"><h2>Trending now</h2><span class="hint">Auto-grabbed when you opened this page</span></div>
+      <div class="grid" id="trendingGrid"></div>
+      <div class="empty" id="trendingEmpty" hidden><strong>Nothing here yet.</strong> Hit “Auto-grab now” or paste a link above.</div>
+    </section>
+
+    <section class="feed-section" data-section="subscriptions">
+      <div class="section-head"><h2>Subscriptions</h2><span class="hint">Latest 10 videos per creator · rechecked every time you open the page</span></div>
+      <form class="paste sub-form" id="subForm">
+        <input id="subInput" type="text" inputmode="url" placeholder="Channel URL, @handle, or channel name — e.g. https://www.youtube.com/@RickAstley" aria-label="Channel URL, handle, or name" autocomplete="off" />
+        <button class="btn primary" type="submit">Subscribe</button>
+        <button class="btn ghost" id="checkSubsBtn" type="button">Check all now</button>
+        <button class="btn ghost" id="markReadBtn" type="button">Mark all read</button>
+      </form>
+      <div class="subs-list" id="subsList"></div>
+      <div class="grid" id="subsGrid"></div>
+      <div class="empty" id="subsEmpty" hidden><strong>No subscription videos yet.</strong> Subscribe to a creator above and their latest 10 videos will appear here.</div>
+    </section>
+
+    <section class="feed-section" data-section="related">
+      <div class="section-head"><h2>Related to what you watch</h2><span class="hint">Built from your watch history</span></div>
+      <div class="grid" id="relatedGrid"></div>
+      <div class="empty" id="relatedEmpty" hidden><strong>No recommendations yet.</strong> Play a video and related picks will appear here automatically.</div>
+    </section>
+
+    <section class="feed-section" data-section="library">
+      <div class="section-head"><h2>Your library</h2><span class="hint">Videos you saved</span></div>
+      <div class="grid" id="libraryGrid"></div>
+      <div class="empty" id="libraryEmpty" hidden><strong>Your library is empty.</strong> Paste a YouTube link above and it will be saved here.</div>
+    </section>
+
+    <section class="feed-section" data-section="history">
+      <div class="section-head"><h2>Watch history</h2><span class="hint">Newest first · progress is remembered</span></div>
+      <div class="grid" id="historyGrid"></div>
+      <div class="empty" id="historyEmpty" hidden><strong>Nothing watched yet.</strong> Play any video and it will show up here.</div>
+    </section>
+
+    <section class="feed-section" data-section="liked">
+      <div class="section-head"><h2>Liked videos</h2><span class="hint">Tap “Like” on any video</span></div>
+      <div class="grid" id="likedGrid"></div>
+      <div class="empty" id="likedEmpty" hidden><strong>No liked videos yet.</strong> Tap “Like” on a video to pin it here.</div>
+    </section>
+
+    <section class="feed-section" data-section="search" hidden>
+      <div class="section-head"><h2>Search results</h2><span class="hint" id="searchHint"></span></div>
+      <div class="grid" id="searchGrid"></div>
+      <div class="empty" id="searchEmpty" hidden><strong>No results.</strong> Try different keywords, or paste a full YouTube link.</div>
+    </section>
+  </main>
+</div>
+
+<footer>
+  MyTube is a single-file demo and is not affiliated with YouTube or Google. Videos play through YouTube's official embed player.
+</footer>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<dialog id="settingsDialog" aria-labelledby="settingsTitle">
+  <h2 id="settingsTitle">Settings</h2>
+  <label for="regionSelect">Trending region</label>
+  <select id="regionSelect">
+    <option value="GB">United Kingdom</option>
+    <option value="US">United States</option>
+    <option value="CA">Canada</option>
+    <option value="AU">Australia</option>
+    <option value="DE">Germany</option>
+    <option value="FR">France</option>
+    <option value="IE">Ireland</option>
+    <option value="IN">India</option>
+    <option value="JP">Japan</option>
+    <option value="BR">Brazil</option>
+    <option value="MX">Mexico</option>
+    <option value="NL">Netherlands</option>
+    <option value="ES">Spain</option>
+    <option value="IT">Italy</option>
+  </select>
+  <label for="instanceInput">Custom discovery API instance (optional)</label>
+  <input id="instanceInput" type="url" placeholder="https://api.piped.private.coffee" autocomplete="off" />
+  <p style="font-size:12.5px;color:var(--muted);margin:8px 0 0">Leave blank to use the built-in list of public Piped / Invidious instances. A custom instance is tried first.</p>
+  <div class="dlg-actions">
+    <button class="btn ghost small" id="exportBtn" type="button">Export data</button>
+    <button class="btn ghost small" id="importBtn" type="button">Import data</button>
+    <input type="file" id="importFile" accept="application/json" hidden />
+    <span class="spacer"></span>
+    <button class="btn ghost small" id="clearBtn" type="button">Clear all data</button>
+    <button class="btn primary small" id="saveSettingsBtn" type="button">Save</button>
+  </div>
+</dialog>
+
+<noscript><p style="padding:20px;text-align:center">MyTube needs JavaScript to fetch feeds and play videos.</p></noscript>
+
+<script>
+(function(){
+'use strict';
+
+/* ============================== helpers ============================== */
+const $  = (s, r) => (r||document).querySelector(s);
+const $$ = (s, r) => Array.from((r||document).querySelectorAll(s));
+
+const store = {
+  get(k, fallback){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; }catch(e){ return fallback; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} },
+  del(k){ try{ localStorage.removeItem(k); }catch(e){} }
+};
+const KEYS = {
+  library:'mytube.library.v1', discovered:'mytube.discovered.v1', history:'mytube.history.v1',
+  likes:'mytube.likes.v1', progress:'mytube.progress.v1', settings:'mytube.settings.v1',
+  subscriptions:'mytube.subscriptions.v1'
+};
+
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fmtViews(n){
+  if(n==null || isNaN(n)) return '';
+  if(n >= 1e9) return (n/1e9).toFixed(1).replace(/\.0$/,'') + 'B';
+  if(n >= 1e6) return (n/1e6).toFixed(1).replace(/\.0$/,'') + 'M';
+  if(n >= 1e3) return (n/1e3).toFixed(1).replace(/\.0$/,'') + 'K';
+  return String(n);
+}
+function fmtDuration(sec){
+  if(!sec || sec <= 0) return '';
+  const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = Math.floor(sec%60);
+  return (h ? h+':' : '') + String(m).padStart(h?2:1,'0') + ':' + String(s).padStart(2,'0');
+}
+function timeAgo(ts){
+  if(!ts) return '';
+  const diff = Date.now() - ts;
+  const mins = Math.floor(diff/60000);
+  if(mins < 1) return 'just now';
+  if(mins < 60) return mins + ' min ago';
+  const hrs = Math.floor(mins/60); if(hrs < 24) return hrs + ' hr ago';
+  const days = Math.floor(hrs/24); if(days < 30) return days + (days===1?' day ago':' days ago');
+  const months = Math.floor(days/30); if(months < 12) return months + (months===1?' month ago':' months ago');
+  const years = Math.floor(months/12); return years + (years===1?' year ago':' years ago');
+}
+function thumb(id){ return 'https://i.ytimg.com/vi/' + id + '/hqdefault.jpg'; }
+function youtubeUrl(id){ return 'https://www.youtube.com/watch?v=' + id; }
+function embedUrl(id){ return 'https://www.youtube.com/embed/' + id + '?autoplay=1&rel=0&modestbranding=1&playsinline=1'; }
+function dedupe(list){
+  const seen = new Set(), out = [];
+  for(const v of list){ if(v && v.id && !seen.has(v.id)){ seen.add(v.id); out.push(v); } }
+  return out;
+}
+function mergeVideo(a, b){
+  // keep the richer of the two records
+  const out = Object.assign({}, a, b);
+  if(a && a.title && a.title !== 'Untitled video' && (!b || !b.title || b.title === 'Untitled video')) out.title = a.title;
+  if(a && a.channel && a.channel !== 'YouTube' && (!b || !b.channel || b.channel === 'YouTube')) out.channel = a.channel;
+  if(a && a.thumbnail && (!b || !b.thumbnail)) out.thumbnail = a.thumbnail;
+  if(a && a.views && !b.views) out.views = a.views;
+  if(a && a.duration && !b.duration) out.duration = a.duration;
+  if(a && a.uploaded && !b.uploaded) out.uploaded = a.uploaded;
+  if(a && a.uploadedText && !b.uploadedText) out.uploadedText = a.uploadedText;
+  if(a && a.description && !b.description) out.description = a.description;
+  if(a && a.channelId && !b.channelId) out.channelId = a.channelId;
+  out.isNew = !!(a.isNew || b.isNew);
+  out.savedAt = a.savedAt || b.savedAt || Date.now();
+  out.lastWatchedAt = Math.max(a.lastWatchedAt||0, b.lastWatchedAt||0) || undefined;
+  out.watchCount = Math.max(a.watchCount||0, b.watchCount||0);
+  return out;
+}
+
+/* ============================== state ============================== */
+const state = {
+  library:    store.get(KEYS.library, []),
+  discovered: store.get(KEYS.discovered, []),
+  history:    store.get(KEYS.history, []),
+  likes:      store.get(KEYS.likes, {}),
+  progress:   store.get(KEYS.progress, {}),
+  subscriptions: store.get(KEYS.subscriptions, []),
+  settings:   Object.assign({ region:'GB', instance:'' }, store.get(KEYS.settings, {})),
+  trending: [], related: [], searchResults: [],
+  currentId: null, view: 'home'
+};
+function saveAll(){
+  store.set(KEYS.library, state.library);
+  store.set(KEYS.discovered, state.discovered);
+  store.set(KEYS.history, state.history);
+  store.set(KEYS.likes, state.likes);
+  store.set(KEYS.progress, state.progress);
+  store.set(KEYS.subscriptions, state.subscriptions);
+  store.set(KEYS.settings, state.settings);
+}
+function allVideos(){
+  return dedupe([...state.library, ...state.discovered, ...state.history, ...state.trending, ...state.related, ...state.searchResults]);
+}
+function findVideo(id){ return allVideos().find(v => v.id === id) || null; }
+function upsert(list, video){
+  const i = list.findIndex(v => v.id === video.id);
+  if(i >= 0) list[i] = mergeVideo(list[i], video); else list.unshift(video);
+}
+function mergeDiscovered(videos, source){
+  videos.forEach(v => upsert(state.discovered, Object.assign({}, v, { source: source, discoveredAt: Date.now() })));
+  saveAll();
+}
+function likedVideos(){
+  return allVideos().filter(v => state.likes[v.id]);
+}
+
+/* ============================== discovery APIs ============================== */
+// Public Piped instances (first = most reliable right now). Tried in parallel; first success wins.
+const PIPED = [
+  'https://api.piped.private.coffee',
+  'https://pipedapi.ducks.party',
+  'https://pipedapi.kavin.rocks',
+  'https://pipedapi.leptons.xyz',
+  'https://pipedapi.adminforge.de',
+  'https://pipedapi.drgns.space',
+  'https://pipedapi.owo.si',
+  'https://piped-api.codespace.cz',
+  'https://pipedapi.orangenet.cc',
+  'https://pipedapi.reallyaweso.me',
+  'https://pipedapi.darkness.services',
+  'https://api.piped.yt'
+];
+// Public Invidious instances as a second fallback.
+const INVIDIOUS = [
+  'https://yt.chocolatemoo53.com',
+  'https://invidious.nerdvpn.de',
+  'https://inv.nadeko.net',
+  'https://invidious.f5.si',
+  'https://yewtu.be',
+  'https://inv.thepixora.com',
+  'https://inv.perditum.com',
+  'https://invidious.tiekoetter.com'
+];
+// Starter picks used only if every live feed is unreachable.
+const SEED_IDS = [
+  'dQw4w9WgXcQ','9bZkp7q19f0','kJQP7kiw5Fk','fJ9rUzIMcZQ','hTWKbfoikeg',
+  'YQHsXMglC9A','60ItHLz5WEA','2vjPBrBU-TM','e-ORhEE9VVg','k0BWlvnBmIE',
+  'OPf0YbXqDm0','09R8_2nJtjg','RgKAFK5djSk','fRh_vgS2dFE','hLQl3WQQoQ0'
+];
+
+function pipedBases(){
+  const custom = (state.settings.instance || '').trim().replace(/\/+$/, '');
+  return custom ? [custom].concat(PIPED) : PIPED;
+}
+async function fetchJson(url, timeout){
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeout || 6000);
+  try{
+    const res = await fetch(url, { signal: ctrl.signal, headers: { 'Accept': 'application/json' } });
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    const ct = res.headers.get('content-type') || '';
+    if(ct.indexOf('json') === -1) throw new Error('not json');
+    return await res.json();
+  } finally { clearTimeout(timer); }
+}
+async function raceJson(urls, timeout){
+  return await Promise.any(urls.map(u => fetchJson(u, timeout)));
+}
+function racePiped(path, timeout){
+  return raceJson(pipedBases().slice(0, 12).map(b => b + path), timeout);
+}
+function raceInvidious(path, timeout){
+  return raceJson(INVIDIOUS.slice(0, 5).map(b => b + path), timeout);
+}
+
+/* ---------- normalizers ---------- */
+function idFromPipedUrl(u){
+  if(!u) return null;
+  const m = String(u).match(/v=([A-Za-z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+function normalizePipedItem(it){
+  if(!it) return null;
+  const id = idFromPipedUrl(it.url) || it.videoId || it.id;
+  if(!id) return null;
+  return {
+    id: id,
+    title: it.title || 'Untitled video',
+    channel: it.uploaderName || it.uploader || 'YouTube',
+    channelId: it.uploaderUrl || '',
+    thumbnail: it.thumbnail || it.thumbnailUrl || thumb(id),
+    duration: (it.duration && it.duration > 0) ? it.duration : null,
+    views: it.views || null,
+    uploaded: (it.uploaded && it.uploaded > 0) ? it.uploaded : null,
+    uploadedText: it.uploadedDate || '',
+    isShort: !!it.isShort,
+    source: 'piped'
+  };
+}
+function normalizePipedStream(j, id){
+  return {
+    id: id,
+    title: j.title || 'Untitled video',
+    channel: j.uploader || 'YouTube',
+    channelId: j.uploaderUrl || '',
+    thumbnail: j.thumbnailUrl || thumb(id),
+    duration: (j.duration && j.duration > 0) ? j.duration : null,
+    views: j.views || null,
+    uploaded: (j.uploaded && j.uploaded > 0) ? j.uploaded : null,
+    uploadedText: j.uploadDate || '',
+    description: j.description || '',
+    related: (j.relatedStreams || []).map(normalizePipedItem).filter(Boolean),
+    source: 'piped'
+  };
+}
+function normalizeInvidiousItem(it){
+  if(!it) return null;
+  const id = it.videoId || it.id;
+  if(!id) return null;
+  const thumbs = it.videoThumbnails || [];
+  const th = thumbs.find(t => t.quality === 'high') || thumbs[0];
+  return {
+    id: id,
+    title: it.title || 'Untitled video',
+    channel: it.author || 'YouTube',
+    channelId: it.authorId || '',
+    thumbnail: (th && th.url) || thumb(id),
+    duration: (it.lengthSeconds && it.lengthSeconds > 0) ? it.lengthSeconds : null,
+    views: it.viewCount || null,
+    uploaded: it.published ? it.published * 1000 : null,
+    uploadedText: it.publishedText || '',
+    source: 'invidious'
+  };
+}
+function normalizeInvidiousVideo(j){
+  const v = normalizeInvidiousItem(j);
+  v.description = j.description || '';
+  v.related = (j.recommended || []).map(normalizeInvidiousItem).filter(Boolean);
+  return v;
+}
+function normalizeOEmbed(o, id){
+  return {
+    id: id,
+    title: o.title || 'YouTube video',
+    channel: o.author_name || 'YouTube',
+    thumbnail: o.thumbnail_url || thumb(id),
+    source: 'oembed'
+  };
+}
+function basicVideo(id){
+  return { id: id, title: 'YouTube video ' + id, channel: 'YouTube', thumbnail: thumb(id), source: 'basic' };
+}
+
+/* ---------- fetchers ---------- */
+async function fetchTrending(){
+  const region = state.settings.region || 'GB';
+  try{
+    const j = await racePiped('/trending?region=' + encodeURIComponent(region), 7000);
+    const arr = Array.isArray(j) ? j : (j.items || []);
+    return arr.map(normalizePipedItem).filter(Boolean);
+  }catch(e){ /* fall through */ }
+  try{
+    const j = await raceInvidious('/api/v1/trending', 7000);
+    return (Array.isArray(j) ? j : []).map(normalizeInvidiousItem).filter(Boolean);
+  }catch(e){ return []; }
+}
+async function fetchSearch(q){
+  try{
+    const j = await racePiped('/search?q=' + encodeURIComponent(q) + '&filter=videos', 7000);
+    const arr = j.items || (Array.isArray(j) ? j : []);
+    return arr.map(normalizePipedItem).filter(Boolean);
+  }catch(e){ /* fall through */ }
+  try{
+    const j = await raceInvidious('/api/v1/search?q=' + encodeURIComponent(q) + '&type=video', 7000);
+    return (Array.isArray(j) ? j : []).map(normalizeInvidiousItem).filter(Boolean);
+  }catch(e){ return []; }
+}
+async function fetchOEmbed(id){
+  const target = encodeURIComponent(youtubeUrl(id));
+  try{
+    const r = await fetch('https://www.youtube.com/oembed?url=' + target + '&format=json');
+    if(r.ok) return await r.json();
+  }catch(e){}
+  try{
+    const r = await fetch('https://noembed.com/embed?url=' + target);
+    if(r.ok) return await r.json();
+  }catch(e){}
+  return null;
+}
+async function fetchDetail(id){
+  try{
+    const j = await racePiped('/streams/' + id, 7000);
+    return normalizePipedStream(j, id);
+  }catch(e){ /* fall through */ }
+  try{
+    const j = await raceInvidious('/api/v1/videos/' + id, 7000);
+    return normalizeInvidiousVideo(j);
+  }catch(e){ /* fall through */ }
+  const o = await fetchOEmbed(id);
+  if(o) return normalizeOEmbed(o, id);
+  return basicVideo(id);
+}
+async function fetchRelated(ids){
+  const out = [];
+  for(const id of ids){
+    try{
+      const j = await racePiped('/streams/' + id, 7000);
+      out.push.apply(out, (j.relatedStreams || []).map(normalizePipedItem).filter(Boolean));
+    }catch(e){ /* try next seed */ }
+  }
+  return dedupe(out).filter(v => ids.indexOf(v.id) === -1);
+}
+async function loadSeeds(){
+  const settled = await Promise.allSettled(SEED_IDS.map(async id => {
+    const o = await fetchOEmbed(id);
+    return o ? normalizeOEmbed(o, id) : basicVideo(id);
+  }));
+  return settled.filter(s => s.status === 'fulfilled').map(s => s.value);
+}
+
+/* ============================== URL parsing ============================== */
+function extractVideoId(input){
+  if(!input) return null;
+  const s = String(input).trim();
+  if(!s) return null;
+  const m = s.match(/(?:youtube\.com\/(?:watch\?[^#\s]*v=|embed\/|shorts\/|live\/|v\/)|youtu\.be\/|youtube-nocookie\.com\/embed\/)([A-Za-z0-9_-]{11})/);
+  if(m) return m[1];
+  if(/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+  try{
+    const u = new URL(/^https?:\/\//i.test(s) ? s : 'https://' + s);
+    const v = u.searchParams.get('v');
+    if(v && /^[A-Za-z0-9_-]{11}$/.test(v)) return v;
+  }catch(e){}
+  return null;
+}
+
+/* ============================== subscriptions ============================== */
+// Parse a channel URL / @handle / channel ID / plain name into a lookup ref.
+function parseChannelRef(input){
+  if(!input) return null;
+  const s = String(input).trim();
+  if(!s) return null;
+  if(/^UC[\w-]{22}$/.test(s)) return { type:'id', id:s };
+  let m = s.match(/channel_id=(UC[\w-]{22})/);
+  if(m) return { type:'id', id:m[1] };
+  m = s.match(/youtube\.com\/channel\/(UC[\w-]{22})/i);
+  if(m) return { type:'id', id:m[1] };
+  m = s.match(/youtube\.com\/@([\w.\-]+)/i);
+  if(m) return { type:'handle', value:'@' + m[1] };
+  m = s.match(/youtube\.com\/(?:c|user)\/([\w.\-]+)/i);
+  if(m) return { type:'name', value:m[1] };
+  if(/^@[\w.\-]{2,}$/.test(s)) return { type:'handle', value:s };
+  if(/^https?:\/\//i.test(s)){
+    try{ const u = new URL(s); if(!/youtube\.com$|youtu\.be$/.test(u.hostname)) return { type:'query', value:s.slice(0,120) }; }
+    catch(e){ return { type:'query', value:s.slice(0,120) }; }
+  }
+  return { type:'query', value:s.slice(0,120) };
+}
+// Resolve a ref to a bare channel ID via Piped channel search.
+async function resolveChannelId(ref){
+  if(ref.type === 'id') return ref.id;
+  const j = await racePiped('/search?q=' + encodeURIComponent(ref.value) + '&filter=channels', 8000);
+  const items = j.items || (Array.isArray(j) ? j : []);
+  for(const it of items){
+    const m = String(it.url || '').match(/\/channel\/(UC[\w-]{22})/);
+    if(m) return m[1];
+  }
+  return null;
+}
+// Channel videos: prefer the instance known to return relatedStreams (ducks.party),
+// because some Piped instances return channel metadata with an empty video list.
+async function fetchChannel(channelId){
+  const path = '/channel/' + encodeURIComponent(channelId);
+  const ordered = [];
+  const custom = (state.settings.instance || '').trim().replace(/\/+$/, '');
+  if(custom) ordered.push(custom);
+  ordered.push('https://pipedapi.ducks.party');
+  pipedBases().forEach(b => { if(ordered.indexOf(b) === -1) ordered.push(b); });
+  const urls = ordered.slice(0, 10).map(b => b + path);
+  try{
+    // First: an instance that actually returns videos.
+    return await Promise.any(urls.map(async u => {
+      const j = await fetchJson(u, 8000);
+      if(!j || !Array.isArray(j.relatedStreams) || !j.relatedStreams.length) throw new Error('no videos');
+      return j;
+    }));
+  }catch(e){
+    // Last resort: any instance with metadata (maybe the channel has no uploads yet).
+    return await raceJson(urls, 8000);
+  }
+}
+function channelVideosOf(ch, limit){
+  return ((ch && ch.relatedStreams) || []).slice(0, limit || 10).map(normalizePipedItem).filter(Boolean);
+}
+function insertSubVideos(sub, vids, markNew){
+  // vids arrive newest-first; insert oldest-first so the newest ends up at the front.
+  const seen = new Set(sub.seenIds || []);
+  let newCount = 0;
+  for(let i = vids.length - 1; i >= 0; i--){
+    const v = vids[i];
+    const isNew = markNew && !seen.has(v.id);
+    if(isNew) newCount++;
+    seen.add(v.id);
+    v.channelId = sub.id;
+    v.subId = sub.id;
+    v.isNew = !!isNew;
+    upsert(state.discovered, Object.assign({}, v, { source:'subscription', discoveredAt:Date.now() }));
+  }
+  sub.seenIds = Array.from(seen).slice(0, 120);
+  return newCount;
+}
+async function addSubscription(input){
+  const ref = parseChannelRef(input);
+  if(!ref){ toast('Enter a channel URL, @handle, or name'); return; }
+  status('Finding channel…');
+  let id = null;
+  try{ id = await resolveChannelId(ref); }catch(e){}
+  if(!id){ status(''); toast('Could not find that channel — try the full URL'); return; }
+  if(state.subscriptions.some(s => s.id === id)){ status(''); toast('Already subscribed to that channel'); return; }
+  status('Loading latest videos…');
+  let ch = null;
+  try{ ch = await fetchChannel(id); }catch(e){}
+  const sub = {
+    id: id,
+    name: (ch && ch.name) || ref.value || id,
+    handle: ref.type === 'handle' ? ref.value : '',
+    avatar: (ch && ch.avatarUrl) || '',
+    subscribers: (ch && ch.subscriberCount != null) ? ch.subscriberCount : null,
+    url: 'https://www.youtube.com/channel/' + id,
+    addedAt: Date.now(),
+    lastCheck: Date.now(),
+    seenIds: []
+  };
+  const vids = channelVideosOf(ch, 10);
+  insertSubVideos(sub, vids, false);
+  state.subscriptions.unshift(sub);
+  saveAll();
+  renderAll();
+  status('Subscribed — ' + vids.length + ' latest videos grabbed');
+  toast('Subscribed to ' + sub.name + (vids.length ? ' · ' + vids.length + ' videos' : ''));
+}
+function removeSubscription(id){
+  const i = state.subscriptions.findIndex(s => s.id === id);
+  if(i < 0) return;
+  const name = state.subscriptions[i].name;
+  state.subscriptions.splice(i, 1);
+  saveAll();
+  renderAll();
+  toast('Unsubscribed from ' + name);
+}
+// Recheck every subscribed channel; grab videos not seen before. Runs on every page open.
+async function refreshSubscriptions(manual){
+  if(!state.subscriptions.length){ if(manual) toast('No subscriptions yet — add a creator above'); return false; }
+  status('Rechecking ' + state.subscriptions.length + ' subscription' + (state.subscriptions.length === 1 ? '' : 's') + '…');
+  let newCount = 0;
+  for(const sub of state.subscriptions){
+    try{
+      const ch = await fetchChannel(sub.id);
+      if(ch){
+        if(ch.name) sub.name = ch.name;
+        if(ch.avatarUrl) sub.avatar = ch.avatarUrl;
+        if(ch.subscriberCount != null) sub.subscribers = ch.subscriberCount;
+      }
+      const vids = channelVideosOf(ch, 10);
+      if(vids.length) newCount += insertSubVideos(sub, vids, true);
+      sub.lastCheck = Date.now();
+    }catch(e){ /* keep going with the other channels */ }
+  }
+  saveAll();
+  renderAll();
+  if(manual || newCount){
+    toast(newCount ? newCount + ' new video' + (newCount === 1 ? '' : 's') + ' from your subscriptions' : 'No new videos since last check');
+    status(newCount ? 'Grabbed ' + newCount + ' new subscription video' + (newCount === 1 ? '' : 's') : 'Subscriptions up to date');
+  }
+  return newCount > 0;
+}
+function subscriptionVideos(){
+  const ids = new Set(state.subscriptions.map(s => s.id));
+  if(!ids.size) return [];
+  const vids = state.discovered.filter(v => ids.has(v.subId) || ids.has(normalizeChannelId(v.channelId)));
+  vids.sort((a, b) => ((b.uploaded || 0) - (a.uploaded || 0)) || ((b.discoveredAt || 0) - (a.discoveredAt || 0)));
+  return dedupe(vids);
+}
+function normalizeChannelId(u){
+  if(!u) return '';
+  const m = String(u).match(/UC[\w-]{22}/);
+  return m ? m[0] : String(u);
+}
+
+/* ============================== rendering ============================== */
+function status(msg){ $('#statusLine').textContent = msg; }
+let toastTimer = null;
+function toast(msg){
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+function skeletonHTML(n){
+  let h = '';
+  for(let i = 0; i < (n || 6); i++) h += '<div class="skeleton" aria-hidden="true"></div>';
+  return h;
+}
+function cardHTML(v){
+  const inLib = state.library.some(x => x.id === v.id);
+  const liked = !!state.likes[v.id];
+  const prog = state.progress[v.id] || 0;
+  const watched = state.history.some(h => h.id === v.id);
+  const meta = [];
+  if(v.views) meta.push(fmtViews(v.views) + ' views');
+  if(v.uploadedText) meta.push(esc(v.uploadedText));
+  else if(v.uploaded) meta.push(timeAgo(v.uploaded));
+  return '' +
+  '<article class="card" data-id="' + v.id + '">' +
+    '<button class="thumb" data-action="play" data-id="' + v.id + '" aria-label="Play ' + esc(v.title) + '">' +
+      '<img src="' + esc(v.thumbnail) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=\'' + thumb(v.id) + '\'" />' +
+      (v.duration ? '<span class="dur">' + fmtDuration(v.duration) + '</span>' : '') +
+      (v.isNew ? '<span class="new-badge">NEW</span>' : '') +
+      (watched ? '<span class="watched">Watched</span>' : '') +
+      (prog > 0.02 && prog < 0.98 ? '<span class="prog"><i data-progress-for="' + v.id + '" style="width:' + Math.round(prog*100) + '%"></i></span>' : '') +
+    '</button>' +
+    '<div class="card-body">' +
+      '<h3><button class="title-btn" data-action="play" data-id="' + v.id + '">' + esc(v.title) + '</button></h3>' +
+      '<p class="channel">' + esc(v.channel) + '</p>' +
+      (meta.length ? '<p class="meta">' + meta.join(' · ') + '</p>' : '') +
+      '<div class="card-actions">' +
+        '<button data-action="save" data-id="' + v.id + '" class="' + (inLib ? 'on' : '') + '">' + (inLib ? 'Saved' : 'Save') + '</button>' +
+        '<button data-action="like" data-id="' + v.id + '" class="' + (liked ? 'on' : '') + '">Like</button>' +
+        '<button data-action="open" data-id="' + v.id + '">YouTube</button>' +
+        '<button data-action="remove" data-id="' + v.id + '">Remove</button>' +
+      '</div>' +
+    '</div>' +
+  '</article>';
+}
+function renderGrid(gridSel, emptySel, videos){
+  const grid = $(gridSel), empty = $(emptySel);
+  if(document.body.classList.contains('loading') && !videos.length && gridSel === '#trendingGrid'){
+    grid.innerHTML = skeletonHTML(6);
+    if(empty) empty.hidden = true;
+    return;
+  }
+  grid.innerHTML = videos.map(cardHTML).join('');
+  if(empty) empty.hidden = videos.length > 0;
+}
+function renderUpNext(videos){
+  const list = $('#upNextList');
+  list.innerHTML = videos.slice(0, 10).map(v =>
+    '<button class="upnext-item" data-action="play" data-id="' + v.id + '">' +
+      '<img src="' + esc(v.thumbnail) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=\'' + thumb(v.id) + '\'" />' +
+      '<span><span class="t">' + esc(v.title) + '</span><span class="c">' + esc(v.channel) + (v.views ? ' · ' + fmtViews(v.views) + ' views' : '') + '</span></span>' +
+    '</button>'
+  ).join('') || '<p style="color:var(--muted);font-size:13px;margin:0">Related videos will appear here.</p>';
+}
+function renderCounts(){
+  $('#countTrending').textContent = state.trending.length || state.discovered.length;
+  $('#countLibrary').textContent = state.library.length;
+  $('#countHistory').textContent = state.history.length;
+  $('#countRelated').textContent = state.related.length;
+  $('#countLiked').textContent = likedVideos().length;
+  $('#countSubs').textContent = state.subscriptions.length;
+}
+function subsMeta(sub){
+  const bits = [];
+  if(sub.subscribers != null) bits.push(fmtViews(sub.subscribers) + ' subscribers');
+  bits.push(sub.lastCheck ? 'checked ' + timeAgo(sub.lastCheck) : 'not checked yet');
+  const unseen = (sub.seenIds || []).filter(id => {
+    const v = state.discovered.find(x => x.id === id);
+    return v && v.isNew;
+  }).length;
+  if(unseen) bits.push('<span class="new-txt">' + unseen + ' new</span>');
+  return bits.join(' · ');
+}
+function renderSubs(){
+  const list = $('#subsList');
+  if(!list) return;
+  list.innerHTML = state.subscriptions.map(sub => {
+    const vids = (sub.seenIds || []).map(id => state.discovered.find(v => v.id === id)).filter(Boolean);
+    vids.sort((a, b) => ((b.uploaded || 0) - (a.uploaded || 0)) || ((b.discoveredAt || 0) - (a.discoveredAt || 0)));
+    const latest = vids[0];
+    const letter = esc((sub.name || '?').trim().charAt(0).toUpperCase() || '?');
+    const avatar = sub.avatar
+      ? '<img class="sub-avatar" src="' + esc(sub.avatar) + '" alt="" loading="lazy" onerror="this.onerror=null;this.remove()" />'
+      : '<div class="sub-avatar sub-avatar-fallback" style="background:#555">' + letter + '</div>';
+    return '<div class="sub-card">' +
+      avatar +
+      '<div class="sub-info">' +
+        '<div class="sub-name">' + esc(sub.name) + (sub.handle ? ' <span class="verified">' + esc(sub.handle) + '</span>' : '') + '</div>' +
+        '<div class="sub-meta">' + subsMeta(sub) + '</div>' +
+        (latest ? '<div class="sub-latest">Latest: ' + esc(latest.title) + '</div>' : '') +
+      '</div>' +
+      '<div class="sub-actions">' +
+        '<button class="btn ghost small" data-action="subcheck" data-id="' + esc(sub.id) + '">Check now</button>' +
+        '<button class="btn ghost small" data-action="subopen" data-id="' + esc(sub.id) + '">Open channel</button>' +
+        '<button class="btn danger small" data-action="unsub" data-id="' + esc(sub.id) + '">Remove</button>' +
+      '</div>' +
+    '</div>';
+  }).join('');
+}
+function renderAll(){
+  renderGrid('#trendingGrid', '#trendingEmpty', state.trending.length ? state.trending : state.discovered.slice(0, 12));
+  renderGrid('#relatedGrid', '#relatedEmpty', state.related);
+  renderGrid('#libraryGrid', '#libraryEmpty', state.library);
+  renderGrid('#historyGrid', '#historyEmpty', state.history);
+  renderGrid('#likedGrid', '#likedEmpty', likedVideos());
+  renderGrid('#searchGrid', '#searchEmpty', state.searchResults);
+  renderSubs();
+  renderGrid('#subsGrid', '#subsEmpty', subscriptionVideos());
+  renderCounts();
+}
+function setView(view){
+  state.view = view;
+  $$('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+  $$('.feed-section').forEach(s => {
+    const sec = s.dataset.section;
+    s.hidden = (view === 'home') ? (sec === 'search') : (sec !== view);
+  });
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+/* ============================== player ============================== */
+let ytPlayer = null, ytReady = false, pollTimer = null;
+
+function loadYouTubeAPI(){
+  if(window.YT && window.YT.Player){ ytReady = true; return; }
+  window.onYouTubeIframeAPIReady = function(){
+    ytReady = true;
+    if(state.currentId) mountPlayer(state.currentId);
+  };
+  const s = document.createElement('script');
+  s.src = 'https://www.youtube.com/iframe_api';
+  s.async = true;
+  document.head.appendChild(s);
+}
+function mountPlayer(id){
+  const host = $('#playerHost');
+  if(!host) return;
+  host.innerHTML = '';
+  ytPlayer = null;
+  stopPolling();
+  if(ytReady && window.YT && window.YT.Player){
+    try{
+      const mount = document.createElement('div');
+      mount.id = 'ytMount';
+      host.appendChild(mount);
+      ytPlayer = new YT.Player(mount, {
+        width: '100%', height: '100%', videoId: id,
+        playerVars: { autoplay: 1, rel: 0, modestbranding: 1, playsinline: 1 },
+        events: { onReady: onPlayerReady, onStateChange: onPlayerState }
+      });
+      return;
+    }catch(e){ /* fall back to plain iframe */ }
+  }
+  const f = document.createElement('iframe');
+  f.src = embedUrl(id);
+  f.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+  f.allowFullscreen = true;
+  f.title = 'YouTube video player';
+  host.appendChild(f);
+}
+function onPlayerReady(e){
+  ytPlayer = e.target;
+  const p = state.progress[state.currentId] || 0;
+  try{
+    const d = ytPlayer.getDuration();
+    if(p > 0.03 && p < 0.97 && d > 0) ytPlayer.seekTo(p * d, true);
+  }catch(err){}
+  startPolling();
+}
+function onPlayerState(e){
+  if(e.data === YT.PlayerState.PLAYING) startPolling();
+  if(e.data === YT.PlayerState.PAUSED || e.data === YT.PlayerState.ENDED){ saveProgress(); stopPolling(); }
+}
+function startPolling(){
+  stopPolling();
+  pollTimer = setInterval(saveProgress, 4000);
+}
+function stopPolling(){
+  if(pollTimer){ clearInterval(pollTimer); pollTimer = null; }
+}
+function saveProgress(){
+  try{
+    if(!ytPlayer || !state.currentId) return;
+    const d = ytPlayer.getDuration(), t = ytPlayer.getCurrentTime();
+    if(d && t != null && d > 0){
+      state.progress[state.currentId] = Math.min(1, Math.max(0, t / d));
+      store.set(KEYS.progress, state.progress);
+      $$('[data-progress-for="' + state.currentId + '"]').forEach(el => {
+        el.style.width = Math.round(state.progress[state.currentId] * 100) + '%';
+      });
+    }
+  }catch(e){}
+}
+function stopPlayer(){
+  stopPolling();
+  try{ if(ytPlayer && ytPlayer.stopVideo) ytPlayer.stopVideo(); }catch(e){}
+  ytPlayer = null;
+  const host = $('#playerHost');
+  if(host) host.innerHTML = '';
+  $('#playerSection').hidden = true;
+  state.currentId = null;
+}
+function renderPlayerActions(v){
+  const inLib = state.library.some(x => x.id === v.id);
+  const liked = !!state.likes[v.id];
+  $('#playerActions').innerHTML =
+    '<button class="chip ' + (inLib ? 'on' : '') + '" data-action="save" data-id="' + v.id + '">' + (inLib ? 'Saved to library' : 'Save to library') + '</button>' +
+    '<button class="chip ' + (liked ? 'on' : '') + '" data-action="like" data-id="' + v.id + '">Like</button>' +
+    '<button class="chip" data-action="copy" data-id="' + v.id + '">Copy link</button>' +
+    '<button class="chip" data-action="open" data-id="' + v.id + '">Watch on YouTube</button>' +
+    '<button class="chip danger" data-action="remove" data-id="' + v.id + '">Remove</button>' +
+    '<button class="chip" data-action="close">Close player</button>';
+}
+function renderPlayer(v){
+  $('#playerSection').hidden = false;
+  $('#playerTitle').textContent = v.title;
+  const meta = [esc(v.channel)];
+  if(v.views) meta.push(fmtViews(v.views) + ' views');
+  if(v.uploadedText) meta.push(esc(v.uploadedText));
+  else if(v.uploaded) meta.push(timeAgo(v.uploaded));
+  $('#playerMeta').innerHTML = meta.join(' · ');
+  const desc = $('#playerDesc');
+  if(v.description){ desc.textContent = v.description; desc.hidden = false; } else desc.hidden = true;
+  renderPlayerActions(v);
+  mountPlayer(v.id);
+  renderUpNext(state.related.filter(r => r.id !== v.id));
+  $('#playerSection').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/* ============================== actions ============================== */
+async function playVideo(id){
+  let v = findVideo(id);
+  if(!v) v = await fetchDetail(id);
+  state.currentId = id;
+  upsert(state.history, Object.assign({}, v, {
+    lastWatchedAt: Date.now(),
+    watchCount: (v.watchCount || 0) + 1
+  }));
+  // Watching clears the NEW badge.
+  const disc = state.discovered.find(x => x.id === id);
+  if(disc && disc.isNew){ disc.isNew = false; }
+  saveAll();
+  renderPlayer(v);
+  renderAll();
+  // Auto-grab related videos for this one.
+  let rel = (v.related && v.related.length) ? v.related : await fetchRelated([id]).catch(() => []);
+  rel = rel.filter(r => r.id !== id);
+  if(rel.length){
+    state.related = dedupe(rel.concat(state.related));
+    mergeDiscovered(rel, 'related');
+    renderAll();
+    renderUpNext(state.related.filter(r => r.id !== id));
+  }
+}
+async function toggleSave(id){
+  const i = state.library.findIndex(v => v.id === id);
+  if(i >= 0){
+    state.library.splice(i, 1);
+    toast('Removed from library');
+  }else{
+    let v = findVideo(id);
+    if(!v) v = await fetchDetail(id);
+    upsert(state.library, Object.assign({}, v, { savedAt: Date.now() }));
+    toast('Saved to your library');
+  }
+  saveAll();
+  renderAll();
+  if(state.currentId === id){
+    const v = findVideo(id);
+    if(v) renderPlayerActions(v);
+  }
+}
+function toggleLike(id){
+  if(state.likes[id]) delete state.likes[id]; else state.likes[id] = true;
+  saveAll();
+  renderAll();
+  if(state.currentId === id){
+    const v = findVideo(id);
+    if(v) renderPlayerActions(v);
+  }
+}
+function removeVideo(id){
+  state.library = state.library.filter(v => v.id !== id);
+  state.discovered = state.discovered.filter(v => v.id !== id);
+  state.history = state.history.filter(v => v.id !== id);
+  state.trending = state.trending.filter(v => v.id !== id);
+  state.related = state.related.filter(v => v.id !== id);
+  state.searchResults = state.searchResults.filter(v => v.id !== id);
+  delete state.likes[id];
+  delete state.progress[id];
+  if(state.currentId === id) stopPlayer();
+  saveAll();
+  renderAll();
+  toast('Video removed');
+}
+async function copyLink(id){
+  try{
+    await navigator.clipboard.writeText(youtubeUrl(id));
+    toast('Link copied');
+  }catch(e){
+    toast(youtubeUrl(id));
+  }
+}
+async function handlePaste(id){
+  status('Fetching video…');
+  const v = await fetchDetail(id);
+  upsert(state.library, Object.assign({}, v, { savedAt: Date.now() }));
+  saveAll();
+  toast('Saved to your library');
+  await playVideo(id);
+  status('Saved & playing');
+}
+
+/* ============================== auto-discovery ============================== */
+async function autoDiscover(manual){
+  document.body.classList.add('loading');
+  status('Auto-grabbing trending videos…');
+  try{
+    const t = await fetchTrending();
+    if(t.length){
+      state.trending = t;
+      mergeDiscovered(t, 'trending');
+    }
+  }catch(e){}
+  const seeds = state.history.slice(0, 4).map(v => v.id);
+  if(seeds.length){
+    status('Finding videos related to what you watched…');
+    const rel = await fetchRelated(seeds).catch(() => []);
+    if(rel.length){
+      state.related = dedupe(rel.concat(state.related));
+      mergeDiscovered(rel, 'related');
+    }
+  }
+  if(!state.trending.length && !state.discovered.length){
+    status('Live feed unreachable — loading starter picks…');
+    const seedsFallback = await loadSeeds();
+    state.trending = seedsFallback;
+    mergeDiscovered(seedsFallback, 'seed');
+  }
+  document.body.classList.remove('loading');
+  renderAll();
+  status(manual ? 'Feed refreshed' : 'Feed ready — ' + (state.trending.length || state.discovered.length) + ' videos auto-grabbed');
+}
+
+/* ============================== events ============================== */
+document.addEventListener('click', e => {
+  const btn = e.target.closest('[data-action]');
+  if(!btn) return;
+  const action = btn.dataset.action, id = btn.dataset.id;
+  if(action === 'play') playVideo(id);
+  else if(action === 'save') toggleSave(id);
+  else if(action === 'like') toggleLike(id);
+  else if(action === 'open') window.open(youtubeUrl(id), '_blank', 'noopener');
+  else if(action === 'remove') removeVideo(id);
+  else if(action === 'copy') copyLink(id);
+  else if(action === 'close') stopPlayer();
+  else if(action === 'unsub') removeSubscription(id);
+  else if(action === 'subopen') window.open('https://www.youtube.com/channel/' + id, '_blank', 'noopener');
+  else if(action === 'subcheck') checkOneSubscription(id);
+});
+$$('.nav-btn').forEach(b => b.addEventListener('click', () => setView(b.dataset.view)));
+
+$('#pasteForm').addEventListener('submit', e => {
+  e.preventDefault();
+  const id = extractVideoId($('#pasteInput').value);
+  if(!id){ toast('That does not look like a YouTube link'); return; }
+  $('#pasteInput').value = '';
+  handlePaste(id);
+});
+$('#searchForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const q = $('#searchInput').value.trim();
+  if(!q) return;
+  const asId = extractVideoId(q);
+  if(asId){ $('#pasteInput').value = q; handlePaste(asId); return; }
+  setView('search');
+  $('#searchHint').textContent = 'Searching for “' + q + '”…';
+  status('Searching…');
+  const local = allVideos().filter(v => (v.title + ' ' + v.channel).toLowerCase().indexOf(q.toLowerCase()) !== -1);
+  const remote = await fetchSearch(q).catch(() => []);
+  state.searchResults = dedupe(remote.concat(local));
+  $('#searchHint').textContent = remote.length ? remote.length + ' results from the live feed' : 'Showing matches from your library';
+  renderAll();
+  status(remote.length ? 'Search complete' : 'No live results — showing local matches');
+});
+$('#refreshBtn').addEventListener('click', () => autoDiscover(true));
+$('#grabBtn').addEventListener('click', () => autoDiscover(true));
+
+/* ---------- subscriptions ---------- */
+async function checkOneSubscription(id){
+  const sub = state.subscriptions.find(s => s.id === id);
+  if(!sub) return;
+  status('Checking ' + sub.name + '…');
+  let newCount = 0;
+  try{
+    const ch = await fetchChannel(sub.id);
+    if(ch){
+      if(ch.name) sub.name = ch.name;
+      if(ch.avatarUrl) sub.avatar = ch.avatarUrl;
+      if(ch.subscriberCount != null) sub.subscribers = ch.subscriberCount;
+    }
+    const vids = channelVideosOf(ch, 10);
+    if(vids.length) newCount = insertSubVideos(sub, vids, true);
+    sub.lastCheck = Date.now();
+    saveAll();
+    renderAll();
+    status(newCount ? 'Grabbed ' + newCount + ' new video' + (newCount === 1 ? '' : 's') + ' from ' + sub.name : sub.name + ' is up to date');
+    toast(newCount ? newCount + ' new video' + (newCount === 1 ? '' : 's') : 'No new videos');
+  }catch(e){
+    status('Could not reach ' + sub.name);
+    toast('Could not reach that channel right now');
+  }
+}
+$('#subForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const input = $('#subInput').value.trim();
+  if(!input) return;
+  $('#subInput').value = '';
+  $('#subInput').disabled = true;
+  $('#subForm button[type="submit"]').disabled = true;
+  try{ await addSubscription(input); }
+  finally{
+    $('#subInput').disabled = false;
+    $('#subForm button[type="submit"]').disabled = false;
+    if(state.view !== 'subscriptions') setView('subscriptions');
+  }
+});
+$('#checkSubsBtn').addEventListener('click', () => refreshSubscriptions(true));
+$('#markReadBtn').addEventListener('click', () => {
+  state.discovered.forEach(v => { if(v.isNew) v.isNew = false; });
+  saveAll();
+  renderAll();
+  toast('Marked all as seen');
+});
+
+document.addEventListener('keydown', e => {
+  if(e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){
+    e.preventDefault();
+    $('#searchInput').focus();
+  }
+  if(e.key === 'Escape' && state.currentId) stopPlayer();
+});
+
+/* ---------- settings ---------- */
+const dlg = $('#settingsDialog');
+$('#settingsBtn').addEventListener('click', () => {
+  $('#regionSelect').value = state.settings.region || 'GB';
+  $('#instanceInput').value = state.settings.instance || '';
+  if(typeof dlg.showModal === 'function') dlg.showModal();
+  else dlg.setAttribute('open', '');
+});
+$('#saveSettingsBtn').addEventListener('click', () => {
+  state.settings.region = $('#regionSelect').value;
+  state.settings.instance = $('#instanceInput').value.trim();
+  saveAll();
+  dlg.close();
+  toast('Settings saved');
+  autoDiscover(true);
+});
+$('#clearBtn').addEventListener('click', () => {
+  if(!confirm('Remove your library, history, likes and progress?')) return;
+  Object.values(KEYS).forEach(k => store.del(k));
+  state.library = []; state.discovered = []; state.history = [];
+  state.likes = {}; state.progress = {}; state.trending = []; state.related = []; state.searchResults = [];
+  state.subscriptions = [];
+  stopPlayer();
+  renderAll();
+  dlg.close();
+  toast('All data cleared');
+  autoDiscover(true);
+});
+$('#exportBtn').addEventListener('click', () => {
+  const data = { library: state.library, discovered: state.discovered, history: state.history, likes: state.likes, progress: state.progress, settings: state.settings, subscriptions: state.subscriptions };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'mytube-backup.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+$('#importBtn').addEventListener('click', () => $('#importFile').click());
+$('#importFile').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try{
+      const data = JSON.parse(reader.result);
+      state.library = Array.isArray(data.library) ? data.library : [];
+      state.discovered = Array.isArray(data.discovered) ? data.discovered : [];
+      state.history = Array.isArray(data.history) ? data.history : [];
+      state.likes = data.likes || {};
+      state.progress = data.progress || {};
+      state.subscriptions = Array.isArray(data.subscriptions) ? data.subscriptions : [];
+      if(data.settings) state.settings = Object.assign(state.settings, data.settings);
+      saveAll();
+      renderAll();
+      toast('Data imported');
+    }catch(err){ toast('Import failed — invalid file'); }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+});
+
+/* ============================== init ============================== */
+loadYouTubeAPI();
+renderAll();
+setView('home');
+autoDiscover(false);
+// Recheck subscribed channels every time the page opens and grab any new uploads.
+if(state.subscriptions.length) refreshSubscriptions(false);
+
+})();
+</script>
+</body>
+</html>
