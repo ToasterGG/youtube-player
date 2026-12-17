@@ -89,8 +89,18 @@
   .player-frame{position:relative;aspect-ratio:16/9;background:#000;border-radius:var(--radius);overflow:hidden;box-shadow:var(--shadow)}
   .player-frame iframe,.player-frame video{width:100%;height:100%;border:0;display:block;object-fit:contain;background:#000}
   .player-loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13.5px;background:#000;letter-spacing:.02em}
+  .player-buffer{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:13.5px;background:rgba(0,0,0,.45);letter-spacing:.02em;pointer-events:none}
   .player-note{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--panel);border:1px solid #2e2e2e;border-radius:var(--radius-sm);padding:10px 14px;font-size:13.5px;color:var(--muted);margin-top:10px}
   .player-note .btn{padding:8px 14px;font-size:13px;border-radius:10px;background:var(--panel-2)}
+  .player-error{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:28px;background:#000;color:var(--muted);font-size:14px}
+  .player-error .pe-title{color:var(--text);font-size:16px;font-weight:600}
+  .player-error p{max-width:460px;margin:0;line-height:1.55;font-size:13.5px}
+  .player-error .pe-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+  .player-error .pe-actions .btn{padding:9px 16px;font-size:13.5px;border-radius:10px;background:var(--panel-2)}
+  .player-error .pe-hint{font-size:12.5px;opacity:.75}
+  .play-overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.32);border:0;cursor:pointer;padding:0;z-index:3}
+  .play-overlay span{display:grid;place-items:center;width:74px;height:74px;border-radius:50%;background:rgba(0,0,0,.68);color:#fff;font-size:30px;line-height:1;padding-left:5px;box-shadow:0 6px 26px rgba(0,0,0,.55);transition:transform .15s ease}
+  .play-overlay:hover span{transform:scale(1.06)}
   .player-info{padding:16px 2px 0}
   .player-info h2{margin:0 0 8px;font-size:20px;letter-spacing:-.01em}
   .player-meta{color:var(--muted);font-size:14px}
@@ -1000,6 +1010,12 @@ const PROXY_EMBEDS = [
   'https://piped.private.coffee/embed/',
   'https://piped.ducks.party/embed/'
 ];
+/* The API each proxy player talks to: check it is alive for THIS video before
+   mounting an iframe — a dead API would render a black player. */
+const EMBED_SOURCES = [
+  { api: 'https://api.piped.private.coffee', embed: 'https://piped.private.coffee/embed/' },
+  { api: 'https://pipedapi.ducks.party', embed: 'https://piped.ducks.party/embed/' }
+];
 
 function qualityNum(s){
   return parseInt(String((s && (s.quality || s.qualityLabel)) || '0'), 10) || 0;
@@ -1034,7 +1050,8 @@ function setPlayerNote(html){
   note.hidden = !html;
 }
 
-function mountPlayer(id){
+function mountPlayer(id, attempt){
+  attempt = attempt || 0;
   const host = $('#playerHost');
   if(!host) return;
   const token = ++mountToken;
@@ -1044,8 +1061,52 @@ function mountPlayer(id){
   fetchPlayableUrl(id).then(url => {
     if(token !== mountToken || state.currentId !== id) return; // superseded
     if(url) mountNative(id, url, token);
-    else mountEmbed(id, token);
+    else fallbackToEmbedOrError(id, token, attempt);
   });
+}
+
+/* Is a proxy player's own API alive for this video? Resolves to its embed base
+   or null. If every API is failing (e.g. instance IP blocked by YouTube), an
+   iframe would just render black — so we only mount it when its API answers. */
+function probeEmbedApi(id){
+  return Promise.any(EMBED_SOURCES.map(s =>
+    fetchJson(s.api + '/streams/' + id, 6000).then(() => s.embed)
+  )).catch(() => null);
+}
+function fallbackToEmbedOrError(id, token, attempt){
+  probeEmbedApi(id).then(base => {
+    if(token !== mountToken || state.currentId !== id) return;
+    if(base) mountEmbed(id, token, base);
+    else mountUnavailable(id, token, attempt || 0);
+  });
+}
+function mountUnavailable(id, token, attempt){
+  if(token !== mountToken) return;
+  const host = $('#playerHost');
+  if(!host) return;
+  stopMedia();
+  host.innerHTML =
+    '<div class="player-error">' +
+      '<div class="pe-title">No working stream for this video right now</div>' +
+      '<p>The public proxies are temporarily blocked by YouTube from fetching this video&rsquo;s stream &mdash; a common, instance-side issue that usually clears on its own. ' +
+      'This is not your school filter and not your device.</p>' +
+      '<div class="pe-actions">' +
+        '<button class="btn" data-pn="retry">Retry now</button>' +
+        '<button class="btn" data-pn="anyway">Try proxy player anyway</button>' +
+      '</div>' +
+      (attempt === 0 ? '<div class="pe-hint">Retrying once automatically in 5 seconds&hellip;</div>' : '') +
+    '</div>';
+  setPlayerNote('');
+  const retry = host.querySelector('[data-pn="retry"]');
+  const anyway = host.querySelector('[data-pn="anyway"]');
+  if(retry) retry.addEventListener('click', () => mountPlayer(id));
+  if(anyway) anyway.addEventListener('click', () => mountEmbed(id, ++mountToken));
+  if(attempt === 0){
+    setTimeout(() => {
+      if(token !== mountToken || state.currentId !== id) return;
+      mountPlayer(id, 1);
+    }, 5000);
+  }
 }
 
 function mountNative(id, url, token){
@@ -1056,14 +1117,16 @@ function mountNative(id, url, token){
   v.controls = true; v.autoplay = true; v.playsInline = true; v.preload = 'auto';
   v.src = url;
   const rec = findVideo(id);
-  if(rec && rec.thumbnail) v.poster = rec.thumbnail;
+  let poster = (rec && rec.thumbnail) || '';
+  if(poster && /i\.ytimg\.com|ggpht\.com/.test(poster)) poster = 'https://wsrv.nl/?url=' + encodeURIComponent(poster);
+  if(poster) v.poster = poster;
   mediaEl = v;
   v.addEventListener('loadedmetadata', () => {
     const p = state.progress[id] || 0;
     if(p > 0.03 && p < 0.97 && isFinite(v.duration) && v.duration > 0){
       try{ v.currentTime = p * v.duration; }catch(e){}
     }
-    v.play().catch(() => {});
+    v.play().catch(() => showPlayOverlay(host, v));
   });
   let lastSave = 0;
   v.addEventListener('timeupdate', () => {
@@ -1073,20 +1136,44 @@ function mountNative(id, url, token){
   v.addEventListener('pause', saveProgress);
   v.addEventListener('ended', saveProgress);
   v.addEventListener('error', () => {
-    // stream URL expired or died mid-play → fall back to the proxy player
-    if(token === mountToken && state.currentId === id) mountEmbed(id, token);
+    // stream URL expired or died mid-play → probe proxy APIs, embed only if alive
+    if(token === mountToken && state.currentId === id) fallbackToEmbedOrError(id, token, 1);
   });
   host.appendChild(v);
+  // Cold proxy streams can take 10s+ to produce a frame — show a buffering
+  // state instead of a black rectangle (poster shows through the tint).
+  const buf = document.createElement('div');
+  buf.className = 'player-buffer';
+  buf.textContent = 'Buffering stream…';
+  const clearBuf = () => { if(buf.parentNode) buf.remove(); };
+  v.addEventListener('loadeddata', clearBuf);
+  v.addEventListener('playing', clearBuf);
+  v.addEventListener('error', clearBuf);
+  host.appendChild(buf);
+}
+/* Autoplay after an async fetch is usually blocked without a fresh gesture —
+   show a big play button instead of a silent black rectangle. */
+function showPlayOverlay(host, v){
+  if(!host || host.querySelector('.play-overlay')) return;
+  const o = document.createElement('button');
+  o.type = 'button';
+  o.className = 'play-overlay';
+  o.setAttribute('aria-label', 'Play video');
+  o.innerHTML = '<span>&#9654;</span>';
+  o.addEventListener('click', () => { v.play().then(() => o.remove()).catch(() => {}); });
+  host.appendChild(o);
+  v.addEventListener('playing', () => { if(o.parentNode) o.remove(); }, { once: true });
 }
 
-function mountEmbed(id, token){
+function mountEmbed(id, token, embedBase){
   if(token != null && token !== mountToken) return;
   const host = $('#playerHost');
   if(!host) return;
   stopMedia();
   host.innerHTML = '';
+  if(embedBase){ const i = PROXY_EMBEDS.indexOf(embedBase); if(i >= 0) embedIdx = i; }
   const f = document.createElement('iframe');
-  f.src = PROXY_EMBEDS[embedIdx % PROXY_EMBEDS.length] + id;
+  f.src = (embedBase || PROXY_EMBEDS[embedIdx % PROXY_EMBEDS.length]) + id;
   f.allow = 'autoplay; encrypted-media; fullscreen';
   f.allowFullscreen = true;
   f.title = 'Proxy video player';
